@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Qwen3.8-Flash 全面解读与同级模型对比 · 2026-08-28</title>
+<style>
+  :root { --ink:#1f2937; --accent:#4f46e5; --accent2:#0e7490; --gold:#b45309; --bg:#f6f7fb; --line:#e5e7eb; --good:#166534; --bad:#b91c1c; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; color:var(--ink); background:var(--bg); line-height:1.75; font-size:15px; }
+  .wrap { max-width:1000px; margin:0 auto; padding:36px 28px 64px; }
+  header { border-bottom:3px solid var(--accent); padding-bottom:18px; margin-bottom:26px; }
+  h1 { font-size:26px; color:var(--accent); letter-spacing:.5px; }
+  .sub { color:#6b7280; font-size:13px; margin-top:6px; }
+  h2 { font-size:19px; margin:34px 0 14px; padding-left:12px; border-left:5px solid var(--accent); }
+  h3 { font-size:15.5px; margin:18px 0 8px; color:#111827; }
+  p { margin:8px 0; }
+  table { width:100%; border-collapse:collapse; margin:12px 0 18px; background:#fff; font-size:13.5px; }
+  th,td { border:1px solid var(--line); padding:8px 11px; text-align:left; vertical-align:top; }
+  th { background:#eef2ff; color:#3730a3; font-weight:600; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .win { color:var(--good); font-weight:700; }
+  .lose { color:var(--bad); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:13px; margin:16px 0; }
+  .card { background:#fff; border:1px solid var(--line); border-top:4px solid var(--accent); border-radius:10px; padding:14px 16px; }
+  .card .tag { font-size:12px; color:var(--gold); font-weight:700; letter-spacing:1px; }
+  .card .big { font-size:20px; font-weight:700; color:var(--accent); margin:3px 0; }
+  .card p { font-size:13px; color:#374151; margin:3px 0 0; }
+  .hl { background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:13px 17px; margin:14px 0; }
+  .hl b { color:var(--gold); }
+  .warn { background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:13px 17px; margin:14px 0; }
+  .warn b { color:var(--bad); }
+  .note { background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:13px 17px; margin:14px 0; }
+  .note b { color:var(--accent2); }
+  ul.tight, ol.tight { margin:6px 0 12px 1.4em; }
+  ul.tight li, ol.tight li { margin:4px 0; }
+  code { background:#eef2ff; border:1px solid #e0e7ff; border-radius:4px; padding:1px 6px; font-size:12.5px; font-family:"SF Mono",Menlo,Consolas,monospace; }
+  pre { background:#111827; color:#e5e7eb; border-radius:8px; padding:14px 16px; overflow-x:auto; font-size:12.5px; line-height:1.6; margin:10px 0 16px; }
+  pre code { background:none; border:none; color:inherit; padding:0; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:760px){ .grid2{grid-template-columns:1fr} }
+  .kv { background:#fff; border:1px solid var(--line); border-radius:8px; padding:4px 0; }
+  .kv table { margin:0; border:none; }
+  .kv td { border:none; border-bottom:1px solid #f3f4f6; padding:6px 14px; }
+  .kv td:first-child { color:#6b7280; white-space:nowrap; width:130px; }
+  footer { margin-top:40px; padding-top:16px; border-top:1px solid var(--line); font-size:12.5px; color:#6b7280; }
+  a { color:var(--accent); text-decoration:none; word-break:break-all; }
+  .pill { display:inline-block; background:#eef2ff; color:#3730a3; border-radius:99px; padding:1px 10px; font-size:12px; margin:0 6px 4px 0; }
+  @media print { body{background:#fff;font-size:12px} .wrap{padding:0} .card,.hl,.warn{break-inside:avoid} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Qwen3.8-Flash：千亿壳、6B芯 —— 全面解读与同级对比</h1>
+  <div class="sub">发布：2026年8月26日晚（距今2天）｜数据来源：Qwen官方模型卡/技术博客、阿里云、财经媒体、第三方评测站｜整理：Cola · 2026-08-28</div>
+</header>
+
+<div class="cards">
+  <div class="card">
+    <div class="tag">效率</div>
+    <div class="big">125B 总参 · 每token只激活 6B</div>
+    <p>另有51B N-gram嵌入参数（可卸载到主机内存）+4B MTP。激活量只有DeepSeek V4-Flash（13B）的近一半。</p>
+  </div>
+  <div class="card">
+    <div class="tag">价格</div>
+    <div class="big">输入 ¥1 / 输出 ¥3 每百万token</div>
+    <p>训练成本约为上一代Qwen3.7-Plus的<b>1/9</b>；API定价与DeepSeek V4 Flash同档，约为Gemini 3.6 Flash发布价的1/3。</p>
+  </div>
+  <div class="card">
+    <div class="tag">成绩</div>
+    <div class="big">SWE-bench Pro 62.5</div>
+    <p>官方口径下超过Claude Opus 4.6（53.4）、DeepSeek V4 Flash（56.0）；14项文本基准里11项领先对比组。</p>
+  </div>
+  <div class="card">
+    <div class="tag">上下文</div>
+    <div class="big">原生262K，扩展至1M</div>
+    <p>API官方版默认1M；1M超长文下QSA注意力核Prefill最高提速7.6×、Decode 4.9×。</p>
+  </div>
+</div>
+
+<h2>一、它是什么：一次发布，两个版本</h2>
+<p>8月26日晚，阿里通义千问团队发布 <b>Qwen3.8-Flash</b> 并同步开源，当晚23:00在 Hugging Face 与 ModelScope 放出权重（含FP8量化版）。媒体普遍以"模型效率的全球新基准"定性，官方则把它定位为<b>"下一代架构的首个落地"</b>——本次开源的 <b>Qwen3.8-Flash-Next</b> 是实验预览版，官方明说这套架构是<b>未来 Qwen4 系列的雏形</b>；而 <b>Qwen3.8-Flash</b> 是在 Next 基础上加了生产特性的正式版（默认1M上下文、内置官方工具），上线千问AI平台/阿里云百炼提供API。</p>
+<div class="hl">
+  <b>放在Qwen3.8家族里看：</b>旗舰是8月3日发布的 <b>Qwen3.8-Max</b>（2.4T总参/约95B激活，多项分数对标Fable 5，开源权重随后放出）；Flash则是<b>轻量高性价比档</b>——用约1/20的激活参数，把编码和Agent任务做到接近旗舰水平。选型的实际含义：Max给"必须做对"的任务，Flash给"海量调用+Agent流水线"的任务。
+</div>
+
+<h2>二、架构拆解：四个改动，一个目标</h2>
+<p>官方技术博客的提法很直白：模型规模的军备竞赛已经到顶，<b>下一个战场是"每一分钱、每一瓦电的效率"</b>。Qwen3.8-Flash的四个核心设计全部围绕这个目标：</p>
+
+<h3>1. 混合注意力：Gated DeltaNet + Qwen Sparse Attention（QSA）</h3>
+<p>48层里每12层为 <code>3×(线性注意力GDN→MoE) + 1×(稀疏注意力QSA→MoE)</code>。GDN负责把历史信息压进线性状态（便宜），QSA只在关键位置做真注意力——且不是逐token挑选，而是以<b>micro-Block为粒度</b>由轻量Indexer筛选（预算512块/2048 token），大幅砍掉长序列注意力开销。<b>1M上下文下Prefill提速最高7.6×、Decode提速4.9×</b>。这是为Agent工作负载（长上下文反复读写）专门做的优化。</p>
+
+<h3>2. Gated Residual（门控残差）</h3>
+<p>把传统单条残差流扩成<b>4条并行分支</b>，逐元素数据相关的读门+每分支标量写门控制信息流，训练更稳、表达更细；残差状态支持FP8存储，降低访存压力。</p>
+
+<h3>3. N-gram Embedding：把"参数"和"计算"解耦</h3>
+<p>最激进的一笔：额外挂<b>51B参数的N-gram嵌入表</b>（第2层，2000万条bigram/trigram），用局部上下文查表扩容量——查表几乎不增加计算，且这部分参数<b>可以卸载到主机内存、异步预取</b>，不长期占GPU显存。等于用"显存外的字典"换知识容量，绕开MoE堆专家的老路。这也是"125B参数却便宜"的关键：真正进GPU矩阵乘的只有6B。</p>
+
+<h3>4. 训练配方：Muon优化器 + 重拟合Scaling Law</h3>
+<p>Muon与AdamW按权重类别分工使用；按新架构重新拟合scaling law，取消传统batch-size预热、直接以目标batch size起跑，减少总优化步数并支撑更大学习率。结果是<b>训练成本≈Qwen3.7-Plus的1/9</b>（后者总参397B/激活17B）。</p>
+
+<div class="kv"><table>
+  <tr><td>语言模型</td><td>125B总参 / 6B激活；Hidden 2560；48层；词表248,320</td></tr>
+  <tr><td>MoE</td><td>512专家，每token激活10路由+1共享；专家中间维640</td></tr>
+  <tr><td>GDN</td><td>线性注意力：V 48头 / QK 16头，头维128</td></tr>
+  <tr><td>QSA</td><td>24 Q头 / 2 KV头，头维256；Indexer为MQA（4Q+1共享K）；预算512块/2048 token</td></tr>
+  <tr><td>额外参数</td><td>51B N-gram嵌入（可offload）+ 4B MTP（1层，多步训练，投机解码用）</td></tr>
+  <tr><td>上下文</td><td>原生262,144 token，YaRN扩展至1,000,000（正式版默认1M）</td></tr>
+  <tr><td>模态</td><td>文本+图像+视频输入（含视觉编码器，因果语言模型），思考模式默认开启</td></tr>
+</table></div>
+
+<h2>三、官方基准成绩（模型卡原表，节选关键项）</h2>
+<p>评测口径：Claude Code / mini-SWE-agent harness，temp=1.0，256K上下文窗口；<span class="win">绿字</span>为该基准对比组最高。</p>
+<table>
+  <tr><th>基准</th><th class="num">Qwen3.8-Flash-Next</th><th class="num">Qwen3.8-27B</th><th class="num">Qwen3.7-Plus</th><th class="num">DeepSeek V4 Flash 0731</th><th class="num">Claude Opus 4.6 (Max)</th></tr>
+  <tr><td>Agentic编码 DeepSWE 1.1</td><td class="num win">58.7</td><td class="num">42.2</td><td class="num">16.5</td><td class="num">54.4</td><td class="num">—</td></tr>
+  <tr><td>SWE-bench Pro</td><td class="num win">62.5</td><td class="num">61.7</td><td class="num">55.8</td><td class="num">56.0</td><td class="num">53.4</td></tr>
+  <tr><td>SWE-bench Multilingual</td><td class="num win">81.0</td><td class="num">73.8</td><td class="num">75.8</td><td class="num">—</td><td class="num">77.5</td></tr>
+  <tr><td>仓库级生成 NL2Repo-Bench</td><td class="num">48.1</td><td class="num">42.3</td><td class="num">41.1</td><td class="num win">54.2</td><td class="num">47.6</td></tr>
+  <tr><td>长程办公 CoWorkBench</td><td class="num win">73.9</td><td class="num">70.7</td><td class="num">65.1</td><td class="num">45.1</td><td class="num">68.2</td></tr>
+  <tr><td>职业任务 JobBench</td><td class="num win">55.7</td><td class="num">33.4</td><td class="num">27.6</td><td class="num">41.3</td><td class="num">36.6</td></tr>
+  <tr><td>Agent综合 ALE（Score / Pass@1）</td><td class="num win">51.2 / 24.3</td><td class="num">42.9 / 20.4</td><td class="num">33.6 / 13.2</td><td class="num">— / <span class="win">25.2</span></td><td class="num">—</td></tr>
+  <tr><td>真实工具调用 Toolathlon Verified</td><td class="num win">73.5</td><td class="num">67.1</td><td class="num">50.6</td><td class="num">70.3</td><td class="num">—</td></tr>
+  <tr><td>指令遵循 IFBench</td><td class="num win">81.3</td><td class="num">79.5</td><td class="num">79.1</td><td class="num">79.2</td><td class="num">62.5</td></tr>
+  <tr><td>科学推理 GPQA Diamond</td><td class="num win">91.7</td><td class="num">89.2</td><td class="num">90.3</td><td class="num">90.8</td><td class="num">91.3</td></tr>
+  <tr><td>难题 HLE（GPT-4o判）</td><td class="num">35.9</td><td class="num">30.8</td><td class="num">34.7</td><td class="num">33.8</td><td class="num win">40.0</td></tr>
+  <tr><td>竞赛编程 LiveCodeBench v6</td><td class="num win">91.9</td><td class="num">90.3</td><td class="num">89.6</td><td class="num">90.6</td><td class="num">88.8</td></tr>
+  <tr><td>移动端操作 AndroidWorld</td><td class="num win">84.5</td><td class="num">81.9</td><td class="num">81.0</td><td class="num">—</td><td class="num">62.0</td></tr>
+  <tr><td>视觉数学 MathVision（带CI）</td><td class="num win">95.7</td><td class="num">94.6</td><td class="num">88.7</td><td class="num">—</td><td class="num">65.5*</td></tr>
+</table>
+<p style="font-size:12.5px;color:#6b7280;">*Opus该行为不带CI口径。多模态侧Flash-Next在ClawEval-MM、RecreationBench、OSWorld 2.0、Vision2Web、ERQA、LVBench、RealWorldQA、CharXiv等行也基本全绿，仅CharXiv裸分被自家3.7-Plus以0.5分反超。Base模型（无后训练）在14个基准中8项最优（MMLU-Pro、SuperGPQA、BBH、SWEBench-Pretrain、MGSM、MMMU等）。</p>
+
+<div class="warn">
+  <b>三处必须泼的冷水：</b>
+  ① 全部为<b>官方自评</b>，发布仅两天，第三方复测（Artificial Analysis、LiveBench等）尚未出齐；
+  ② 媒体标题"超越Claude Opus 4.6"要加限定——在<b>HLE（35.9 vs 40.0）</b>这类硬核推理上Opus仍领先，<b>NL2Repo</b>被DeepSeek V4 Flash反超（48.1 vs 54.2），ALE的Pass@1也是DeepSeek略高（25.2 vs 24.3）。它的真实强区是<b>长程办公/职业任务/工具调用</b>这类Agent场景，不是"全面超越"；
+  ③ 各家跑分基准互不相同：DeepSeek宣传的79.0%是<b>SWE-bench Verified</b>，与Qwen表的SWE-bench Pro（62.5）<b>不是同一把尺子</b>，不能直接比大小。
+</div>
+
+<h2>四、同级横评：Flash/轻量档现在都有谁</h2>
+<table>
+  <tr><th>模型</th><th>参数（总/激活）</th><th class="num">上下文</th><th>API价格（每百万token）</th><th>开源与部署</th><th>一句话定位</th></tr>
+  <tr>
+    <td><b>Qwen3.8-Flash</b><br><span class="pill">2026-08-26</span></td>
+    <td>125B / <b>6B</b>（+51B可卸载N-gram）</td>
+    <td class="num">262K原生<br>默认1M（正式版）</td>
+    <td>输入¥1 / 输出¥3<br>≈$0.14 / $0.42</td>
+    <td>HF+ModelScope开源，含FP8；SGLang/vLLM/TokenSpeed/KTransformers</td>
+    <td>激活量最小、Agent场景跑分最猛，训练成本1/9</td>
+  </tr>
+  <tr>
+    <td><b>DeepSeek V4-Flash</b><br><span class="pill">0731版</span></td>
+    <td>284B / 13B</td>
+    <td class="num">1M</td>
+    <td>$0.14 / $0.28（缓存$0.003）<br>峰谷定价，闲时减半</td>
+    <td>开源权重</td>
+    <td>输出价更低、SWE-bench Verified 79.0%、仓库级生成NL2Repo反超Qwen</td>
+  </tr>
+  <tr>
+    <td><b>GLM-5.2</b><br><span class="pill">2026-06-17</span></td>
+    <td>官方未公布</td>
+    <td class="num">1M（需<code>[1m]</code>后缀）</td>
+    <td>按token计费；Coding Plan订阅¥49–469/月，托管$10/月起</td>
+    <td>MIT协议开源权重</td>
+    <td>国产长程任务旗舰，Code Arena盲测第一，Claude Code无缝迁移</td>
+  </tr>
+  <tr>
+    <td><b>Gemini 3.6 Flash</b><br><span class="pill">2026-07</span></td>
+    <td>未公布</td>
+    <td class="num">1M</td>
+    <td>发布价$0.75 / $3.75（至2026-12-31），标准价$1.50 / $7.50</td>
+    <td>闭源API</td>
+    <td>谷歌走量主力，实测口碑有起伏（前端生成、空间推理被挑刺）</td>
+  </tr>
+  <tr>
+    <td><b>豆包 Doubao-Seed-1.6-flash</b></td>
+    <td>未公布</td>
+    <td class="num">256K</td>
+    <td>0–32K区间：输入¥0.8 / 输出¥8（更长区间阶梯涨价）</td>
+    <td>闭源API（火山方舟）</td>
+    <td>10ms极低延迟，端侧/高并发场景强；1.8已接棒</td>
+  </tr>
+  <tr>
+    <td><b>Qwen3.8-27B</b>（同门dense）</td>
+    <td>27B / 27B</td>
+    <td class="num">262K级</td>
+    <td>开源自部署</td>
+    <td>HF开源；单卡4090级可跑</td>
+    <td>本地部署备胎：SWE-bench Pro 61.7只比Flash低0.8分</td>
+  </tr>
+  <tr style="background:#fafafa;">
+    <td><b>Claude Opus 4.6 (Max)</b>（参照）</td>
+    <td>闭源旗舰，未公布</td>
+    <td class="num">200K级</td>
+    <td>远高于上述所有（前代Opus档$5/$25量级）</td>
+    <td>闭源</td>
+    <td>HLE等硬核推理仍领先，但Agent跑分被6B激活的Flash追平反超</td>
+  </tr>
+</table>
+
+<h3>怎么读这张表</h3>
+<ul class="tight">
+  <li><b>成本轴：</b>Qwen与DeepSeek已经把"够用的智能"打到¥1-3/百万token的地板价；对比Fable 5级别模型$50/百万输出，Agent流水线用Flash档跑初筛、旗舰档跑终审，成本差可以到<b>百倍量级</b>。</li>
+  <li><b>能力轴：</b>Qwen3.8-Flash的优势项集中在<b>CoWorkBench(+28.8 vs DeepSeek)、JobBench(+14.4)、Toolathlon(+3.2)、DeepSWE(+4.3)</b>——全是"干活类"；DeepSeek在<b>NL2Repo、ALE Pass@1、输出单价</b>上占优；GLM-5.2的差异化在MIT协议+长任务稳定性。</li>
+  <li><b>部署轴：</b>自部署时Qwen的6B激活+N-gram offload设计意味着<b>显存压力最小</b>（FP8权重约125GB，其中51B字典可放主机内存），DeepSeek 284B/13B激活对显存更挑剔；都不适合"笔记本跑"，但单机8卡H20级即可服务化。追求单机消费级，选Qwen3.8-27B dense。</li>
+</ul>
+
+<h2>五、实操要点（要上生产的话）</h2>
+<ul class="tight">
+  <li><b>思考模式默认开</b>：输出带<code>&lt;think&gt;</code>段；<code>reasoning_effort</code>支持xhigh/medium/low，官方提醒Agent任务里"降低推理强度未必省时间"——失败重试反而更贵。</li>
+  <li><b>采样参数官方推荐</b>：思考模式 <code>temp=1.0, top_p=0.95, top_k=20</code>；直答模式 <code>temp=0.7, top_p=0.8, presence_penalty=1.5</code>。</li>
+  <li><b>输出长度给足</b>：1M上下文内建议推理段上限262,144 token、正式回答上限131,072 token。</li>
+  <li><b>YaRN慎用</b>：框架里是静态缩放，短文本场景可能掉分；只在真要处理超长文时开，factor按典型长度调（如524K场景用factor=2.0）。正式版API默认1M，无需自己折腾。</li>
+  <li><b>长视频</b>：把<code>video_preprocessor_config</code>的<code>longest_edge</code>调到469,762,048（约224k视频token）才吃得满小时级视频的高帧率采样。</li>
+  <li><b>百炼侧</b>：模型上下架以 <a href="https://help.aliyun.com/zh/model-studio/newly-released-models">阿里云帮助文档</a> 为准；"即将上线千问AI平台"，接入前先确认endpoint就绪。</li>
+</ul>
+
+<div class="note">
+  <b>对你手上的事说一句：</b>上次聊的投资机构AI服务（BP初筛Agent、被投企业监测雷达），恰好吃的是"海量文档+工具调用+成本敏感"这口粮——Qwen3.8-Flash这种¥1/¥3定价+1M上下文+Toolathlon 73.5的配置，等于给这类流水线把原料成本又砍了一大截；而它和DeepSeek V4 Flash同价档的对位，也意味着做垂直Agent产品时<b>模型层可以随时换供应商</b>，别把业务押在单一模型上。
+</div>
+
+<h2>六、信息源</h2>
+<ol class="tight" style="font-size:13px;">
+  <li>官方模型卡（架构+全部基准数据）：<a href="https://huggingface.co/Qwen/Qwen3.8-Flash-Next">huggingface.co/Qwen/Qwen3.8-Flash-Next</a>；技术博客：<a href="https://qwen.ai/blog?id=qwen3.8-flash-next">qwen.ai</a></li>
+  <li>发布报道：上证报/东方财富（8-26/27）、新浪财经-IT之家（8-26）、36氪快讯、凤凰科技</li>
+  <li>阿里云百炼：<a href="https://www.aliyun.com/product/bailian">Qwen3.8-Flash已上线</a> · <a href="https://help.aliyun.com/zh/model-studio/newly-released-models">模型上下架文档</a></li>
+  <li>对比数据：DeepSeek API变更日志与benchlm/lightning.ai；GLM-5.2官方文档（docs.bigmodel.cn）与智谱百科；Gemini API定价页（ai.google.dev / cloud.google.com）；豆包火山方舟产品页</li>
+</ol>
+
+<footer>
+  发布仅两天，跑分为厂商自评口径，第三方独立复测出来后结论可能修正——引用前建议再核。基准名称相近但口径不同（SWE-bench Pro ≠ Verified），跨厂商对比看同一评测方的数。整理：Cola · 2026-08-28 00:40
+</footer>
+
+</div>
+</body>
+</html>
